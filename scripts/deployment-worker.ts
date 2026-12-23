@@ -1,0 +1,13 @@
+import 'dotenv/config';
+import IORedis from 'ioredis';
+import { Worker } from 'bullmq';
+import { deployDomain } from './deploy-domain';
+const url=process.env.REDIS_URL;
+if(!url)throw new Error('REDIS_URL is required to start the deployment worker.');
+const connection=new IORedis(url,{maxRetriesPerRequest:null,enableReadyCheck:true});
+const worker=new Worker<{domainId:string;deploymentId:string;revision:number},void>('domain-deployments',job=>deployDomain(job.data.domainId,job.data.deploymentId,job.data.revision),{connection,concurrency:2});
+worker.on('completed',job=>console.info('deployment.completed',{deploymentId:job.data.deploymentId}));
+worker.on('failed',(job,error)=>console.error('deployment.job.failed',{deploymentId:job?.data.deploymentId,error:error.message}));
+console.info('deployment.worker.started',{concurrency:2});
+const shutdown=async()=>{await worker.close();await connection.quit();await (await import('../lib/db')).prisma.$disconnect();process.exit(0)};
+process.on('SIGTERM',()=>void shutdown());process.on('SIGINT',()=>void shutdown());

@@ -1,0 +1,119 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum DomainStatus {
+  DRAFT
+  LIVE
+  NEEDS_SETUP
+}
+
+enum DeploymentStatus {
+  QUEUED
+  BUILDING
+  LIVE
+  FAILED
+}
+
+enum InquiryStatus {
+  NEW
+  REPLIED
+  ARCHIVED
+}
+
+model Domain {
+  id             String         @id @default(cuid())
+  hostname       String         @unique
+  status         DomainStatus   @default(NEEDS_SETUP)
+  theme          String         @default("luxe")
+  askingPrice    Decimal        @default(0) @db.Decimal(12, 2)
+  category       String         @default("")
+  contactEmail   String         @default("")
+  content        Json
+  keywords       String[]       @default([])
+  schemaMarkup   Json?
+  siteKey        String         @unique
+  pagesProject   String         @unique
+  pagesUrl       String?
+  publishedAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  revisions      DomainRevision[]
+  deployments    Deployment[]
+  inquiries      Inquiry[]
+  metrics        DailyMetric[]
+  visitors       DailyVisitor[]
+
+  @@index([status, updatedAt])
+}
+
+model DomainRevision {
+  id          String   @id @default(cuid())
+  domainId    String
+  version     Int
+  snapshot    Json
+  note        String   @default("Content update")
+  createdAt   DateTime @default(now())
+  domain      Domain   @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@unique([domainId, version])
+  @@index([domainId, createdAt])
+}
+
+model Deployment {
+  id             String           @id @default(cuid())
+  domainId       String
+  status         DeploymentStatus @default(QUEUED)
+  revision       Int
+  pagesUrl       String?
+  errorMessage   String?
+  startedAt      DateTime         @default(now())
+  finishedAt     DateTime?
+  domain         Domain           @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@index([domainId, startedAt])
+}
+
+model Inquiry {
+  id          String        @id @default(cuid())
+  domainId    String
+  buyerName   String        @default("")
+  email       String
+  message     String
+  status      InquiryStatus @default(NEW)
+  createdAt   DateTime      @default(now())
+  domain      Domain        @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@index([domainId, status, createdAt])
+}
+
+model DailyMetric {
+  id          String   @id @default(cuid())
+  domainId    String
+  day         DateTime @db.Date
+  country     String   @default("Unknown")
+  source      String   @default("Direct")
+  device      String   @default("Unknown")
+  pagePath    String   @default("/")
+  pageViews   Int      @default(0)
+  domain      Domain   @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@unique([domainId, day, country, source, device, pagePath])
+  @@index([domainId, day])
+}
+
+model DailyVisitor {
+  id          String   @id @default(cuid())
+  domainId    String
+  day         DateTime @db.Date
+  visitorHash String
+  domain      Domain   @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@unique([domainId, day, visitorHash])
+  @@index([domainId, day])
+}
