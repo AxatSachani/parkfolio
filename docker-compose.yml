@@ -32,7 +32,8 @@ services:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/parkfolio?schema=public
       REDIS_URL: redis://redis:6379
     ports:
-      - "3000:3000"
+      # Local only by default. Put a reverse proxy or Cloudflare Tunnel in front to expose it (see README).
+      - "127.0.0.1:${PARKFOLIO_PORT:-3000}:3000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -41,7 +42,7 @@ services:
   worker:
     build: .
     restart: unless-stopped
-    command: ["pnpm", "worker"]
+    command: ["tsx", "scripts/deployment-worker.ts"]
     env_file: .env
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/parkfolio?schema=public

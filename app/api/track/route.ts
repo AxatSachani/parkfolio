@@ -14,17 +14,23 @@ function sourceFrom(referrer:string|undefined,ownHost:string):string{
 function deviceFrom(ua:string):string{return /tablet|ipad/i.test(ua)?'Tablet':/mobile|iphone|android/i.test(ua)?'Mobile':ua?'Desktop':'Unknown';}
 function countryFrom(value:string|null):string{return value&&/^[A-Z]{2}$/.test(value)?value:'Unknown';}
 function corsHeaders(origin:string){return {'Access-Control-Allow-Origin':origin,'Vary':'Origin','Cache-Control':'no-store'};}
+const MAX_BODY_BYTES=16_384;
 export async function POST(request:NextRequest){
   const origin=request.headers.get('origin');
   if(!origin)return NextResponse.json({error:'Origin is required.'},{status:403});
   let originHost:string;try{const url=new URL(origin);if(url.protocol!=='https:')throw new Error();originHost=url.hostname.toLowerCase();}catch{return NextResponse.json({error:'Invalid site origin.'},{status:403});}
-  const parsed=inputSchema.safeParse(await request.json().catch(()=>null));
+  if(Number(request.headers.get('content-length')??0)>MAX_BODY_BYTES)return NextResponse.json({error:'Event is too large.'},{status:413,headers:corsHeaders(origin)});
+  const raw=await request.text().catch(()=>'');
+  if(raw.length>MAX_BODY_BYTES)return NextResponse.json({error:'Event is too large.'},{status:413,headers:corsHeaders(origin)});
+  const parsed=inputSchema.safeParse((()=>{try{return JSON.parse(raw) as unknown}catch{return null}})());
   if(!parsed.success)return NextResponse.json({error:'Invalid tracking event.'},{status:400,headers:corsHeaders(origin)});
   const payload=parsed.data;
   try{
     if(!process.env.TRACKING_HASH_SECRET)return NextResponse.json({error:'Tracking is not configured.'},{status:503,headers:corsHeaders(origin)});
-    const domain=await prisma.domain.findUnique({where:{siteKey:payload.siteKey},select:{id:true,hostname:true,siteKey:true,pagesUrl:true,status:true}});
-    if(!domain||domain.status!=='LIVE'||!constantTimeMatch(domain.siteKey,payload.siteKey))return NextResponse.json({error:'Unknown site.'},{status:403,headers:corsHeaders(origin)});
+    const domain=await prisma.domain.findUnique({where:{siteKey:payload.siteKey},select:{id:true,hostname:true,siteKey:true,pagesUrl:true,publishedAt:true}});
+    // A published site keeps collecting after its content is edited (status goes back to DRAFT until the
+    // next publish), so buyers' inquiries aren't lost in between.
+    if(!domain||!domain.publishedAt||!constantTimeMatch(domain.siteKey,payload.siteKey))return NextResponse.json({error:'Unknown site.'},{status:403,headers:corsHeaders(origin)});
     const allowedHosts=new Set([domain.hostname,...(domain.pagesUrl?[new URL(domain.pagesUrl).hostname]:[])]);
     if(!allowedHosts.has(originHost))return NextResponse.json({error:'Origin is not registered for this site.'},{status:403,headers:corsHeaders(origin)});
     if(!redis)return NextResponse.json({error:'Analytics rate limiting is unavailable.'},{status:503,headers:corsHeaders(origin)});
