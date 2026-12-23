@@ -1,0 +1,20 @@
+name: Bug
+description: Something is broken or behaves unexpectedly.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: "What happened, and what you expected" }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: "Steps to reproduce", placeholder: "1. Add a domain with the Mono theme 2. Click Publish 3. See …" }
+    validations: { required: true }
+  - type: input
+    id: setup
+    attributes: { label: "Setup", placeholder: "Docker Compose on Ubuntu 24.04, or Node 24 + pnpm on macOS; main at abc1234" }
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Logs or screenshots"
+      description: "docker compose logs web worker, or the browser console. Remove passwords, Cloudflare tokens and account ids, site keys and buyer emails first."

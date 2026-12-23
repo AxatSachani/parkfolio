@@ -1,0 +1,17 @@
+name: Listing page or theme
+description: A generated for-sale page looks wrong, or you'd like a new theme.
+labels: ["themes"]
+body:
+  - type: dropdown
+    id: theme
+    attributes:
+      label: Theme
+      options: [Luxe, Launch, Editorial, Prism, Mono, Botanical, A new theme]
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: "What's wrong, or what the new theme should feel like", description: "Browser and screen width help for layout problems." }
+    validations: { required: true }
+  - type: textarea
+    id: screenshot
+    attributes: { label: "Screenshot", description: "Use an example domain, not a buyer's details." }
