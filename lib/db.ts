@@ -1,4 +1,5 @@
-import 'server-only';
+// No 'server-only' import here: the deployment worker (plain Node via tsx) uses this module too,
+// and 'server-only' only resolves inside a Next.js build.
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@/generated/prisma/client';
 

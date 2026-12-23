@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: app
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: parkfolio
+          POSTGRES_PASSWORD: ci-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d parkfolio" --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:ci-password@127.0.0.1:5432/parkfolio?schema=public
+      REDIS_URL: redis://127.0.0.1:6379
+      DASHBOARD_USER: ci
+      DASHBOARD_PASSWORD: ci-dashboard-password
+      TRACKING_HASH_SECRET: ci-tracking-secret-0123456789abcdef
+      TRACKING_API_URL: https://dashboard.example.com/api/track
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma validate
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level high
+      - name: Apply migrations
+        run: pnpm db:deploy
+      - name: End-to-end smoke test
+        run: |
+          NODE_ENV=production pnpm exec next start -p 3000 -H 127.0.0.1 > next.log 2>&1 &
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:3000/ && break; sleep 1; done
+          BASE_URL=http://127.0.0.1:3000 tests/smoke.sh || { cat next.log; exit 1; }
+      - name: Deployment worker starts
+        run: |
+          timeout 15 pnpm worker > worker.log 2>&1 || true
+          cat worker.log
+          grep -q "deployment.worker.started" worker.log
+
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compose file is valid
+        run: cp .env.example .env && POSTGRES_PASSWORD=ci docker compose config --quiet
+      - name: Build the image
+        run: docker build -t parkfolio:ci .
+      - name: Runs as a non-root user and the worker's imports resolve
+        run: |
+          test "$(docker run --rm --entrypoint id parkfolio:ci -un)" = node
+          docker run --rm --entrypoint node parkfolio:ci --import tsx --input-type=module \
+            -e 'await import("./scripts/deploy-domain.ts"); console.log("worker imports ok")'
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

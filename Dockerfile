@@ -15,14 +15,19 @@ RUN pnpm exec next build --webpack
 
 FROM base AS runner
 ENV NODE_ENV=production
+ENV PATH="/app/node_modules/.bin:$PATH"
 WORKDIR /app
-COPY --from=dependencies /app/node_modules ./node_modules
-COPY --from=build /app/.next ./.next
+# Run as the image's unprivileged "node" user (it owns node_modules and .next, which wrangler and Next write caches to).
+COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build /app/generated ./generated
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/prisma.config.ts ./prisma.config.ts
 COPY --from=build /app/public ./public
 COPY --from=build /app/scripts ./scripts
+COPY --from=build /app/lib ./lib
+COPY --from=build /app/tsconfig.json ./tsconfig.json
 COPY --from=build /app/package.json ./package.json
+USER node
 EXPOSE 3000
-CMD ["pnpm", "start"]
+CMD ["sh", "-c", "prisma migrate deploy && next start"]
