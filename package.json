@@ -16,7 +16,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
-    "bullmq": "^6.9.1",
+    "bullmq": "^6.9.3",
     "dotenv": "^18.0.10",
     "ioredis": "^6.2.0",
     "next": "^16.5.3",
